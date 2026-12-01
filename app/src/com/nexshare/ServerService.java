@@ -81,15 +81,26 @@ public class ServerService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        // A null intent means Android is recreating a sticky service after a process death.
+        // If background sharing is disabled, never revive it without the user opening the app.
+        if (intent == null && !Settings.backgroundRunEnabled(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         goForeground();
         if (server[0] == null) startServer();
-        return START_STICKY;
+        // With background sharing disabled, do not ask Android to recreate the service after
+        // it is killed or after the app leaves the foreground. Manual starts still work.
+        return Settings.backgroundRunEnabled(this) ? START_STICKY : START_NOT_STICKY;
     }
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Prevent system from killing the background sharing service when swiped from recents
-        if (running) {
+        // Prevent system from killing the background sharing service when swiped from recents.
+        // If the user disabled background sharing, swiping the app away must stop the server.
+        if (!Settings.backgroundRunEnabled(this)) {
+            stopSelf();
+        } else if (running) {
             updateNotification();
         }
         super.onTaskRemoved(rootIntent);

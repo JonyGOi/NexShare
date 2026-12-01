@@ -179,6 +179,8 @@ public class WebApi implements HttpServer.Handler {
             put(o, "version", Flavor.VERSION);
             put(o, "root", Flavor.ROOT && RootShell.available());
             put(o, "webdavEnabled", Settings.webdavEnabled(ctx));
+            put(o, "backgroundRun", Settings.backgroundRunEnabled(ctx));
+            put(o, "bootStart", Settings.bootStartEnabled(ctx));
             if (isAuth) {
                 put(o, "token", getOrCreateStreamToken());
                 put(o, "apiKey", Settings.apiKey(ctx));
@@ -268,6 +270,7 @@ public class WebApi implements HttpServer.Handler {
             case "/api/update/install": installUpdate(req, res); break;
             case "/api/update/status": updateStatus(res); break;
             case "/api/update/auto": updateAuto(req, res); break;
+            case "/api/server/lifecycle": serverLifecycle(req, res); break;
             case "/api/diag": diag(res); break;
             default: res.error(404, "not found");
         }
@@ -1904,6 +1907,8 @@ public class WebApi implements HttpServer.Handler {
     private void system(HttpServer.Response res) throws IOException {
         JSONObject o = new JSONObject();
         put(o, "name", Settings.serverName(ctx));
+        put(o, "backgroundRun", Settings.backgroundRunEnabled(ctx));
+        put(o, "bootStart", Settings.bootStartEnabled(ctx));
         put(o, "model", Build.MANUFACTURER + " " + Build.MODEL);
         put(o, "android", Build.VERSION.RELEASE);
         put(o, "sdk", Build.VERSION.SDK_INT);
@@ -2335,6 +2340,50 @@ public class WebApi implements HttpServer.Handler {
         res.json(200, o.toString());
     }
 
+    /**
+     * Controls whether the server may stay alive outside the app and whether it may start
+     * on boot. Disabling the background option also stops the current foreground service,
+     * which is what releases the wake locks and stops the phone from being kept awake.
+     */
+    private void serverLifecycle(HttpServer.Request req, HttpServer.Response res) throws IOException {
+        boolean background = Settings.backgroundRunEnabled(ctx);
+        boolean boot = Settings.bootStartEnabled(ctx);
+        boolean changed = false;
+        if ("POST".equals(req.method)) {
+            try {
+                JSONObject body = new JSONObject(req.bodyString(4096));
+                if (body.has("background")) {
+                    background = body.optBoolean("background", background);
+                    changed = true;
+                }
+                if (body.has("bootStart")) {
+                    boot = body.optBoolean("bootStart", boot);
+                    changed = true;
+                }
+            } catch (Exception ignored) { }
+            if (!background) boot = false;
+            if (changed) {
+                Settings.setBackgroundRunEnabled(ctx, background);
+                Settings.setBootStartEnabled(ctx, boot);
+            }
+        }
+        boolean stopping = !background && ServerService.running;
+        if (stopping) {
+            final Context c = ctx;
+            new Thread(() -> {
+                try { Thread.sleep(900L); } catch (InterruptedException ignored) { }
+                // The user may have re-enabled background sharing in the meantime.
+                if (!Settings.backgroundRunEnabled(c)) c.stopService(new Intent(c, ServerService.class));
+            }, "nexshare-stop-background").start();
+        }
+        JSONObject o = new JSONObject();
+        put(o, "ok", true);
+        put(o, "backgroundRun", background);
+        put(o, "bootStart", boot);
+        put(o, "stopping", stopping);
+        res.json(200, o.toString());
+    }
+
     private void installUpdate(HttpServer.Request req, HttpServer.Response res) throws IOException {
         String downloadUrl = req.param("url");
         String version = req.param("version");
@@ -2447,7 +2496,8 @@ public class WebApi implements HttpServer.Handler {
                             UpdateTask.state = "done";
                             UpdateTask.message = "Updated successfully! Server is restarting...";
                             try {
-                                RootShell.main().exec("am start-foreground-service -n com.nexshare/.ServerService", 5000);
+                                if (Settings.backgroundRunEnabled(ctx))
+                                    RootShell.main().exec("am start-foreground-service -n com.nexshare/.ServerService", 5000);
                             } catch (Exception ignored) { }
                         } else {
                             UpdateTask.state = "error";

@@ -157,12 +157,34 @@ public class MainActivity extends Activity {
         bgBtn.setOnClickListener(v -> requestBatteryExemption());
         bgCard.addView(bgBtn);
 
+        Switch backgroundSwitch = new Switch(this);
+        backgroundSwitch.setText("Keep server running in background (screen off / app closed)");
+        backgroundSwitch.setTextSize(14);
+        backgroundSwitch.setChecked(Settings.backgroundRunEnabled(this));
+        bgCard.addView(backgroundSwitch);
+
         Switch bootSwitch = new Switch(this);
         bootSwitch.setText("Start server automatically on device boot");
         bootSwitch.setTextSize(14);
-        bootSwitch.setChecked(Settings.bootStartEnabled(this));
+        bootSwitch.setChecked(Settings.bootStartEnabled(this) && Settings.backgroundRunEnabled(this));
+        bootSwitch.setEnabled(Settings.backgroundRunEnabled(this));
         bootSwitch.setOnCheckedChangeListener((v, on) -> Settings.setBootStartEnabled(this, on));
         bgCard.addView(bootSwitch);
+
+        backgroundSwitch.setOnCheckedChangeListener((v, on) -> {
+            Settings.setBackgroundRunEnabled(this, on);
+            bootSwitch.setEnabled(on);
+            if (!on) {
+                Settings.setBootStartEnabled(this, false);
+                bootSwitch.setChecked(false);
+                if (ServerService.running) stopService(new Intent(this, ServerService.class));
+                Toast.makeText(this, "Servidor em segundo plano desativado", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "Servidor em segundo plano ativado", Toast.LENGTH_SHORT).show();
+                if (!ServerService.running) startServer();
+            }
+        });
+        bgCard.addView(text("Desligue as duas opções para o NexShare não iniciar sozinho.", 12, 0xFF8A96A3, false));
 
         LinearLayout davCard = card(body);
         davCard.addView(text("WebDAV (Windows Network Drive)", 15, 0xFF1D2733, true));
@@ -391,13 +413,13 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
         if (Build.VERSION.SDK_INT >= 23 && isBatteryOptimized()) requestBatteryExemption();
         if (!hasFileAccess()) requestFileAccess();
-        else if (!ServerService.running) startServer();
+        else if (!ServerService.running && Settings.backgroundRunEnabled(this)) startServer();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (hasFileAccess() && !ServerService.running && !startedOnce) startServer();
+        if (Settings.backgroundRunEnabled(this) && hasFileAccess() && !ServerService.running && !startedOnce) startServer();
         handler.post(tick);
     }
 
@@ -405,6 +427,16 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(tick);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Background sharing is off: stop as soon as the app stops being visible, so the
+        // foreground service/wake locks cannot keep the phone active behind the user.
+        if (!isChangingConfigurations() && !Settings.backgroundRunEnabled(this) && ServerService.running) {
+            stopService(new Intent(this, ServerService.class));
+        }
     }
 
     private boolean startedOnce;
@@ -530,7 +562,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
-        if (code == 1 && hasFileAccess() && !ServerService.running) startServer();
+        if (code == 1 && Settings.backgroundRunEnabled(this) && hasFileAccess() && !ServerService.running) startServer();
         refresh();
     }
 

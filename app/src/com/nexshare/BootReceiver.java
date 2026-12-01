@@ -17,7 +17,7 @@ public class BootReceiver extends BroadcastReceiver {
             Intent.ACTION_MY_PACKAGE_REPLACED.equals(action) ||
             "android.intent.action.QUICKBOOT_POWERON".equals(action) ||
             "com.htc.intent.action.QUICKBOOT_POWERON".equals(action)) {
-            if (Settings.bootStartEnabled(context)) {
+            if (Settings.backgroundRunEnabled(context) && Settings.bootStartEnabled(context)) {
                 Intent s = new Intent(context, ServerService.class);
                 try {
                     if (Build.VERSION.SDK_INT >= 26) {

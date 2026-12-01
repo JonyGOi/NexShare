@@ -1284,7 +1284,37 @@ function ControlPanel(body) {
       el('h2', { text: 'Control Panel' }),
       State.roots.length && !State.roots[0].readable ? el('div', { class: 'notice', style: { margin: '0 0 12px' }, text: 'Storage access not granted — open NexShare app on your phone and tap "Grant All Files Access"' }) : null,
       Auth.pinRequired === false ? el('div', { class: 'notice', style: { margin: '0 0 12px' }, text: 'PIN authentication is disabled. Anyone on this Wi-Fi can access your files. You can enable PIN in the mobile app.' }) : null,
-      el('div', { class: 'notice', style: { margin: '0 0 12px' }, text: '⚡ O servidor fica ativo com a tela desligada e em segundo plano. Se o Android ainda suspender o app, abra as configurações do NexShare e desative a otimização de bateria (sem isso alguns fabricantes encerram serviços à força).' }),
+      el('div', { class: 'notice', style: { margin: '0 0 12px' }, text: s.backgroundRun === false
+        ? '🔕 Servidor em segundo plano desativado. O NexShare será encerrado quando você sair do app e não iniciará junto com o celular.'
+        : '⚡ O servidor fica ativo com a tela desligada e em segundo plano. Se o Android ainda suspender o app, abra as configurações do NexShare e desative a otimização de bateria (sem isso alguns fabricantes encerram serviços à força).' }),
+      el('div', { class: 'card' },
+        el('h3', { text: 'Servidor e inicialização', style: { marginTop: 0 } }),
+        el('label', { style: { display: 'flex', alignItems: 'center', gap: '9px', margin: '8px 0', cursor: 'pointer' } },
+          el('input', { type: 'checkbox', checked: s.backgroundRun !== false, style: { width: '16px', height: '16px', margin: 0, flex: 'none' }, onchange: async (e) => {
+            const on = e.target.checked;
+            if (!on && !confirm('Desativar o servidor em segundo plano? O NexShare será encerrado quando você sair do app e não iniciará com o celular.')) { e.target.checked = true; return; }
+            try {
+              const r = await api('server/lifecycle', null, { method: 'POST', body: JSON.stringify({ background: on }) });
+              s.backgroundRun = r.backgroundRun;
+              s.bootStart = r.bootStart;
+              if (r.stopping) toast('Servidor em segundo plano desativado. Encerrando...');
+              else toast(on ? 'Servidor em segundo plano ativado' : 'Servidor em segundo plano desativado');
+              render();
+            } catch (err) { e.target.checked = !on; toast('Falha ao alterar: ' + (err.message || err)); }
+          } }),
+          el('span', { text: 'Continuar em segundo plano (tela desligada / app fechado)' })),
+        el('label', { style: { display: 'flex', alignItems: 'center', gap: '9px', margin: '8px 0', cursor: 'pointer', opacity: s.backgroundRun === false ? 0.5 : 1 } },
+          el('input', { type: 'checkbox', checked: s.bootStart !== false && s.backgroundRun !== false, disabled: s.backgroundRun === false, style: { width: '16px', height: '16px', margin: 0, flex: 'none' }, onchange: async (e) => {
+            const on = e.target.checked;
+            try {
+              const r = await api('server/lifecycle', null, { method: 'POST', body: JSON.stringify({ bootStart: on }) });
+              s.bootStart = r.bootStart;
+              toast(on ? 'Início automático no boot ativado' : 'Início automático no boot desativado');
+              render();
+            } catch (err) { e.target.checked = !on; toast('Falha ao alterar: ' + (err.message || err)); }
+          } }),
+          el('span', { text: 'Iniciar automaticamente quando o celular ligar' })),
+        el('div', { style: { fontSize: '12px', color: 'var(--text-3)', marginTop: '4px' }, text: 'Desligue as duas opções para o NexShare não iniciar sozinho.' })),
       el('div', { class: 'card' }, el('h3', { text: 'Device', style: { marginTop: 0 } }), el('dl', { class: 'kv' },
         el('dt', { text: 'Server Name' }), el('dd', { text: s.name || '-' }),
         el('dt', { text: 'Model' }), el('dd', { text: s.model || '-' }),

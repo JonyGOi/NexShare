@@ -245,7 +245,8 @@ public class AutoUpdater {
                     WebApi.UpdateTask.state = "done";
                     WebApi.UpdateTask.message = "Updated successfully! Server is restarting...";
                     try {
-                        RootShell.main().exec("am start-foreground-service -n com.nexshare/.ServerService", 5000);
+                        if (Settings.backgroundRunEnabled(ctx))
+                            RootShell.main().exec("am start-foreground-service -n com.nexshare/.ServerService", 5000);
                     } catch (Exception ignored) { }
                 } else {
                     WebApi.UpdateTask.state = "error";

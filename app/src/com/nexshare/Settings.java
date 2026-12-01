@@ -225,6 +225,19 @@ public final class Settings {
         prefs(c).edit().putBoolean("bootStart", on).apply();
     }
 
+    /**
+     * When false, the server must not keep running after the app leaves the foreground
+     * and must not be restarted by Android. It is still possible to start it manually
+     * from the app while it is open.
+     */
+    public static boolean backgroundRunEnabled(Context c) {
+        return prefs(c).getBoolean("backgroundRun", true);
+    }
+
+    public static void setBackgroundRunEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean("backgroundRun", on).apply();
+    }
+
     public static boolean autoUpdateEnabled(Context c) {
         return prefs(c).getBoolean("autoUpdate", true);
     }
